@@ -1,0 +1,14 @@
+[project]
+name = "stockfishworker"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "chess>=1.11.2",
+    "fastapi>=0.139.2",
+    "psycopg[binary]>=3.3.4",
+    "pydantic>=2.13.4",
+    "sqlalchemy>=2.0.51",
+    "uvicorn>=0.51.0",
+]

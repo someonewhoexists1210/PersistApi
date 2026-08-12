@@ -1,0 +1,39 @@
+services:
+  app:
+    build:
+      context: .
+    environment:
+      DB_URL: postgresql+psycopg://stockfish:stockfish@db:5432/stockfishworker
+      SYZYGY_WDL_PATH: /syzygy/wdl
+      SYZYGY_DTZ_PATH: /syzygy/dtz
+    ports:
+      - "${APP_PORT:-7000}:8000"
+    volumes:
+      - ./syzygy:/syzygy:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()\""]
+      interval: 30s
+      timeout: 3s
+      retries: 10
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: stockfishworker
+      POSTGRES_USER: stockfish
+      POSTGRES_PASSWORD: stockfish
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - stockfishworker_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockfish -d stockfishworker"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  stockfishworker_pgdata:
