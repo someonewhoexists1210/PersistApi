@@ -123,16 +123,7 @@ if [ ! -f "$HOME/.env" ]; then
 
 fi
 
-mv "$HOME/.env" "$APP_DIR/.env"
-
-
-# --------------------------------------------------
-# 8.5. Execute download.sh
-# --------------------------------------------------
-
-echo "==> Executing download script"
-
-bash "$APP_DIR/syzygy/download.sh"
+cp "$HOME/.env" "$APP_DIR/.env"
 
 
 # --------------------------------------------------
@@ -159,6 +150,17 @@ cd "$APP_DIR"
 echo "==> Building Docker images"
 
 docker compose build
+docker compose build syzygy
+
+
+# --------------------------------------------------
+# 10.5. Download tablebases into the syzygy volume
+# --------------------------------------------------
+
+echo "==> Downloading Syzygy tablebases"
+
+docker compose run --rm syzygy
+
 
 # --------------------------------------------------
 # 11. Start PostgreSQL

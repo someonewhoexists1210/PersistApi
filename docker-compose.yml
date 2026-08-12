@@ -9,7 +9,7 @@ services:
     ports:
       - "${APP_PORT:-7000}:8000"
     volumes:
-      - ./syzygy:/syzygy:ro
+      - syzygy_data:/syzygy:ro
     depends_on:
       db:
         condition: service_healthy
@@ -18,6 +18,18 @@ services:
       interval: 30s
       timeout: 3s
       retries: 10
+
+  # One-shot: downloads + checksums the tablebases into the syzygy_data volume.
+  # Behind a profile so `docker compose up` never tries to keep it running;
+  # seed it with `docker compose run --rm syzygy`.
+  syzygy:
+    build:
+      context: ./syzygy
+    profiles:
+      - syzygy
+    volumes:
+      - syzygy_data:/syzygy
+    restart: "no"
 
   db:
     image: postgres:18
@@ -37,3 +49,4 @@ services:
 
 volumes:
   stockfishworker_pgdata:
+  syzygy_data:

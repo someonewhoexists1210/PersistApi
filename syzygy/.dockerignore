@@ -1,0 +1,4 @@
+# Never send downloaded tablebases into the build context.
+wdl/
+dtz/
+*.ps1

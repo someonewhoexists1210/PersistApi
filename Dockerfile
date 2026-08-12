@@ -12,7 +12,6 @@ RUN pip install --no-cache-dir uv
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
-COPY syzygy ./syzygy
 COPY main.py database.py db_setup.py README.md ./
 COPY sql ./sql
 
