@@ -4,7 +4,7 @@ set -Eeuo pipefail
 
 APP_NAME="persist"
 APP_DIR="$HOME/opt/$APP_NAME"
-REPO_URL="git@github.com:someonewhoexists1210/PersistPosition.git"
+REPO_URL="git@github.com:someonewhoexists1210/PersistApi.git"
 BRANCH="main"
 
 echo "======================================"
