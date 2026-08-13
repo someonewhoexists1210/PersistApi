@@ -68,6 +68,7 @@ for file in "${files[@]}"; do
         rm -f "$destination"
         errors=$((errors + 1))
     fi
+    sleep 1
 done
 
 echo ""
