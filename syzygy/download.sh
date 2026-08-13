@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 #
-# Downloads the 3-4-5 piece Syzygy tablebases and verifies them against
-# checksums.md5.
+# Download the 3-4-5 piece Syzygy tablebases from tablebase.sesse.net.
 #
 # Usage:
 #   ./download.sh [output-dir]
 #
-# The output dir defaults to the directory this script lives in.
-# Files are placed into:
-#   wdl/  (*.rtbw)
-#   dtz/  (*.rtbz)
+# Output:
+#   <output-dir>/wdl/*.rtbw
+#   <output-dir>/dtz/*.rtbz
 #
-# checksums.md5 is expected next to this script.
+# checksums.md5 must be next to this script.
+#
 
 set -uo pipefail
 
@@ -20,118 +19,27 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT_DIR="${1:-$SCRIPT_DIR}"
 CHECKSUM_FILE="$SCRIPT_DIR/checksums.md5"
 
-# ---------------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------------
-
-RETRIES=10
-RETRY_DELAY=10
-CONNECT_TIMEOUT=30
-MAX_TIME=3600
-
 mkdir -p "$OUT_DIR/wdl" "$OUT_DIR/dtz"
 
 # ---------------------------------------------------------------------------
-# Helpers
+# Check dependencies
 # ---------------------------------------------------------------------------
 
-dest_for() {
-    local file="$1"
+if ! command -v wget >/dev/null 2>&1; then
+    echo "wget is not installed."
+    echo "Install it with:"
+    echo "  apt update && apt install -y wget"
+    exit 1
+fi
 
-    case "$file" in
-        *.rtbw)
-            echo "$OUT_DIR/wdl/$file"
-            ;;
-        *.rtbz)
-            echo "$OUT_DIR/dtz/$file"
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
-
-expected_checksum() {
-    local target="$1"
-    local line
-    local hash
-    local file
-
-    while IFS= read -r line || [ -n "$line" ]; do
-        line="${line%$'\r'}"
-
-        if [[ "$line" =~ ^[[:space:]]*([a-fA-F0-9]{32})[[:space:]]+\*?(.+)$ ]]; then
-            hash="${BASH_REMATCH[1],,}"
-            file="${BASH_REMATCH[2]}"
-
-            # Trim trailing whitespace.
-            file="${file%"${file##*[![:space:]]}"}"
-
-            if [ "$file" = "$target" ]; then
-                echo "$hash"
-                return 0
-            fi
-        fi
-    done < "$CHECKSUM_FILE"
-
-    return 1
-}
-
-verify_file() {
-    local file="$1"
-    local path="$2"
-    local expected
-    local actual
-
-    expected="$(expected_checksum "$file")" || return 2
-
-    actual="$(md5sum "$path" | awk '{print $1}')" || return 2
-
-    if [ "$actual" = "$expected" ]; then
-        return 0
-    fi
-
-    return 1
-}
-
-download_file() {
-    local file="$1"
-    local destination="$2"
-    local temporary="${destination}.part"
-
-    # Remove stale partial download.
-    rm -f "$temporary"
-
-    echo "Downloading $file"
-
-    if curl \
-        -sS \
-        -L \
-        --fail \
-        --retry "$RETRIES" \
-        --retry-delay "$RETRY_DELAY" \
-        --retry-all-errors \
-        --connect-timeout "$CONNECT_TIMEOUT" \
-        --max-time "$MAX_TIME" \
-        -o "$temporary" \
-        "$BASE_URL$file"
-    then
-        # Only make the file visible as complete after curl succeeds.
-        mv "$temporary" "$destination"
-        return 0
-    fi
-
-    echo "  download failed: $file" >&2
-    rm -f "$temporary"
-    return 1
-}
-
-# ---------------------------------------------------------------------------
-# Validate checksum file
-# ---------------------------------------------------------------------------
+if ! command -v md5sum >/dev/null 2>&1; then
+    echo "md5sum is not available."
+    exit 1
+fi
 
 if [ ! -f "$CHECKSUM_FILE" ]; then
-    echo "Checksum file not found: $CHECKSUM_FILE" >&2
+    echo "Checksum file not found:"
+    echo "  $CHECKSUM_FILE"
     exit 1
 fi
 
@@ -139,131 +47,131 @@ fi
 # Download
 # ---------------------------------------------------------------------------
 
-echo "Fetching directory listing..."
-
-listing="$(
-    curl \
-        -sS \
-        --fail \
-        --retry "$RETRIES" \
-        --retry-delay "$RETRY_DELAY" \
-        --retry-all-errors \
-        --connect-timeout "$CONNECT_TIMEOUT" \
-        "$BASE_URL"
-)"
-
-if [ $? -ne 0 ]; then
-    echo "Failed to fetch $BASE_URL" >&2
-    exit 1
-fi
-
-mapfile -t files < <(
-    grep -oE 'href="[^"]+\.(rtbw|rtbz)"' <<< "$listing" |
-        sed -E 's/^href="//; s/"$//' |
-        sort -u
-)
-
-if [ "${#files[@]}" -eq 0 ]; then
-    echo "No tablebase files found in the listing." >&2
-    exit 1
-fi
-
-echo "Found ${#files[@]} tablebase files."
+echo "================================"
+echo "Syzygy 3-4-5 downloader"
+echo "================================"
 echo ""
+echo "Source:"
+echo "  $BASE_URL"
+echo ""
+echo "Output:"
+echo "  $OUT_DIR"
+echo ""
+
+TEMP_DIR="$OUT_DIR/.download"
+
+mkdir -p "$TEMP_DIR"
+
+echo "Downloading tablebases..."
+echo ""
+
+#
+# Download the directory into a temporary directory.
+#
+# -r       recursive
+# -np      don't ascend to parent directories
+# -nd      don't recreate remote directory structure
+# -c       continue partial downloads
+# -A       only download Syzygy files
+# -t 10    retry failed downloads
+# -T 30    30 second network timeout
+#
+if ! wget \
+    -r \
+    -np \
+    -nd \
+    -c \
+    -t 10 \
+    -T 30 \
+    -A '*.rtbw,*.rtbz' \
+    -P "$TEMP_DIR" \
+    "$BASE_URL"
+then
+    echo ""
+    echo "wget reported one or more download errors."
+    echo "You can simply run this script again to resume."
+fi
+
+echo ""
+
+# ---------------------------------------------------------------------------
+# Move files into wdl/ and dtz/
+# ---------------------------------------------------------------------------
 
 downloaded=0
-skipped=0
-redownloaded=0
-errors=0
 
-for file in "${files[@]}"; do
+shopt -s nullglob
 
-    # Only accept plain filenames.
-    case "$file" in
-        */*)
-            echo "Skipping unexpected path: $file" >&2
-            continue
-            ;;
-    esac
-
-    destination="$(dest_for "$file")"
-
-    if [ -f "$destination" ]; then
-
-        # If we have a checksum, verify the existing file before skipping.
-        if verify_file "$file" "$destination"; then
-            echo "Already verified: $file"
-            skipped=$((skipped + 1))
-            continue
-        fi
-
-        echo "Existing file failed checksum, re-downloading: $file"
-        rm -f "$destination"
-        redownloaded=$((redownloaded + 1))
-    fi
-
-    if download_file "$file" "$destination"; then
-        downloaded=$((downloaded + 1))
-    else
-        errors=$((errors + 1))
-    fi
-
-    # Be polite to the shared tablebase server.
-    sleep 1
+for file in "$TEMP_DIR"/*.rtbw; do
+    filename="$(basename "$file")"
+    mv -f "$file" "$OUT_DIR/wdl/$filename"
+    downloaded=$((downloaded + 1))
 done
 
-echo ""
-echo "================================"
-echo "DOWNLOAD RESULTS"
-echo "================================"
-echo "Downloaded:     $downloaded"
-echo "Already present: $skipped"
-echo "Redownloaded:   $redownloaded"
-echo "Errors:         $errors"
-echo ""
+for file in "$TEMP_DIR"/*.rtbz; do
+    filename="$(basename "$file")"
+    mv -f "$file" "$OUT_DIR/dtz/$filename"
+    downloaded=$((downloaded + 1))
+done
+
+shopt -u nullglob
+
+echo "Files downloaded/moved: $downloaded"
+
+# Remove temporary directory if empty.
+rmdir "$TEMP_DIR" 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
-# Verify
+# Verify checksums
 # ---------------------------------------------------------------------------
 
-echo "Verifying checksums..."
+echo ""
+echo "================================"
+echo "Verifying checksums"
+echo "================================"
 echo ""
 
 passed=0
 failed=0
 missing=0
-unknown=0
 
 while IFS= read -r line || [ -n "$line" ]; do
 
+    # Remove Windows CR if checksums.md5 came from Windows.
     line="${line%$'\r'}"
 
-    # Expected format:
-    # HASH  filename
-    # HASH  *filename
+    # Expected:
+    #
+    #   HASH  filename
+    #
+    # or:
+    #
+    #   HASH  *filename
+    #
     if [[ ! "$line" =~ ^[[:space:]]*([a-fA-F0-9]{32})[[:space:]]+\*?(.+)$ ]]; then
         continue
     fi
 
     expected="${BASH_REMATCH[1],,}"
-    file="${BASH_REMATCH[2]}"
+    filename="${BASH_REMATCH[2]}"
 
     # Trim trailing whitespace.
-    file="${file%"${file##*[![:space:]]}"}"
+    filename="${filename%"${filename##*[![:space:]]}"}"
 
-    # Ignore anything that isn't a tablebase file.
-    case "$file" in
-        *.rtbw|*.rtbz)
+    case "$filename" in
+        *.rtbw)
+            path="$OUT_DIR/wdl/$filename"
+            ;;
+        *.rtbz)
+            path="$OUT_DIR/dtz/$filename"
             ;;
         *)
             continue
             ;;
     esac
 
-    path="$(dest_for "$file")"
-
     if [ ! -f "$path" ]; then
-        echo "MISSING  $file"
+        echo "MISSING  $filename"
         missing=$((missing + 1))
         continue
     fi
@@ -271,36 +179,39 @@ while IFS= read -r line || [ -n "$line" ]; do
     actual="$(md5sum "$path" | awk '{print $1}')"
 
     if [ "$actual" = "$expected" ]; then
+        echo "OK       $filename"
         passed=$((passed + 1))
     else
-        echo "FAILED   $file"
+        echo "FAILED   $filename"
         echo "         expected: $expected"
         echo "         actual:   $actual"
+
         failed=$((failed + 1))
     fi
 
 done < "$CHECKSUM_FILE"
 
+# ---------------------------------------------------------------------------
+# Results
+# ---------------------------------------------------------------------------
+
 echo ""
 echo "================================"
-echo "CHECKSUM RESULTS"
+echo "RESULTS"
 echo "================================"
 echo "Passed:  $passed"
 echo "Failed:  $failed"
 echo "Missing: $missing"
-echo "Unknown: $unknown"
 echo "================================"
 echo ""
 
-if [ "$errors" -gt 0 ]; then
-    echo "Some downloads failed. Run the script again to retry them." >&2
-    exit 1
-fi
-
 if [ "$failed" -gt 0 ] || [ "$missing" -gt 0 ]; then
-    echo "Checksum verification failed." >&2
+    echo "Verification failed."
+    echo ""
+    echo "Run the script again to resume missing/failed downloads."
     exit 1
 fi
 
-echo "All files passed."
+echo "All tablebases passed checksum verification."
+echo ""
 exit 0
