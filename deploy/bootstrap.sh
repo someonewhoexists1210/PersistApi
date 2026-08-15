@@ -150,17 +150,6 @@ cd "$APP_DIR"
 echo "==> Building Docker images"
 
 docker compose build
-docker compose build syzygy
-
-
-# --------------------------------------------------
-# 10.5. Download tablebases into the syzygy volume
-# --------------------------------------------------
-
-echo "==> Downloading Syzygy tablebases"
-
-docker compose run --rm syzygy
-
 
 # --------------------------------------------------
 # 11. Start PostgreSQL

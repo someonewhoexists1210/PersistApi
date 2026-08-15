@@ -16,8 +16,14 @@ from db_setup import bootstrap_database
 from database import SOURCE_LABELS, SOURCE_VALUES, positions
 
 DB_URL = os.getenv("DB_URL")
-SYZYGY_WDL_PATH = os.getenv("SYZYGY_WDL_PATH")
-SYZYGY_DTZ_PATH = os.getenv("SYZYGY_DTZ_PATH")
+# Ensure SYZYGY_PATH is treated as a Path so we can use the / operator
+_S_P = os.getenv("SYZYGY_PATH")
+if _S_P is None:
+    raise ValueError("SYZYGY_PATH environment variable is not set")
+
+_SYZYGY_PATH = Path(_S_P)
+SYZYGY_WDL_PATH = str(_SYZYGY_PATH / "wdl")
+SYZYGY_DTZ_PATH = str(_SYZYGY_PATH / "dtz")
 SQL_SCHEMA_PATH = Path(__file__).resolve().parent / "sql" / "0001_positions.sql"
 
 engine = create_engine(DB_URL) if DB_URL is not None else None
