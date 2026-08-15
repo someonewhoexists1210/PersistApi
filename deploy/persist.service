@@ -10,9 +10,6 @@ RemainAfterExit=yes
 WorkingDirectory=/root/opt/persist
 
 ExecStartPre=-/usr/bin/docker compose pull --quiet
-# Idempotent: downloads only what the syzygy volume is missing, then verifies.
-# Leading "-" so a transient network failure at boot cannot block the app.
-ExecStartPre=-/usr/bin/docker compose run --rm syzygy
 ExecStart=/usr/bin/docker compose up -d --remove-orphans --wait
 ExecStop=/usr/bin/docker compose down
 ExecReload=/usr/bin/docker compose up -d --remove-orphans
